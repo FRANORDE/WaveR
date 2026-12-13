@@ -1,0 +1,28 @@
+AppImage third-party libraries
+==============================
+
+The Linux AppImage is built in an Ubuntu 22.04 (jammy) container. For
+portability, linuxdeploy bundles the GTK/GLib stack listed below. These
+libraries are not part of WaveR: they are distributed under the GNU Lesser
+General Public License, version 2.1 (LGPL-2.1), or later, and/or the Mozilla
+Public License 1.1 (Cairo). The LGPL-2.1 text is in LGPL-2.1.txt next to this
+file.
+
+Bundled libraries and their Ubuntu source packages:
+
+  - GTK 3 (libgtk-3.so.0, libgdk-3.so.0)          source: gtk+3.0
+  - GLib / GObject / GIO                           source: glib2.0
+    (libglib-2.0.so.0, libgobject-2.0.so.0, libgio-2.0.so.0)
+  - Pango                                          source: pango1.0
+    (libpango-1.0.so.0, libpangocairo-1.0.so.0, libpangoft2-1.0.so.0)
+  - ATK (libatk-1.0.so.0)                          source: atk1.0
+  - AT-SPI (libatk-bridge-2.0.so.0, libatspi.so.0) source: at-spi2-core
+  - gdk-pixbuf (libgdk_pixbuf-2.0.so.0)            source: gdk-pixbuf
+  - Cairo (libcairo.so.2, libcairo-gobject.so.2)   source: cairo
+
+Source code: https://packages.ubuntu.com/jammy/<source-package>
+Each page links to the original upstream source and to the source package.
+WaveR's own source code is at https://github.com/FRANORDE/WaveR.
+
+The AppImage can be extracted and repacked, so the bundled libraries can be
+replaced. See the AppImage documentation for details.

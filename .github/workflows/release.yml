@@ -74,6 +74,12 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           cargo packager --release --formats deb,appimage,pacman
+          # cargo-packager derives the pacman pkgname from product-name
+          # (WaveR -> wave-r), with no override in the config. Every package
+          # manager uses the id "waver" (same as Scoop), so patch the
+          # generated PKGBUILD before it is uploaded as a release asset.
+          sed -i 's/^pkgname=wave-r$/pkgname=waver/' dist/PKGBUILD
+          grep -q '^pkgname=waver$' dist/PKGBUILD
       - name: Package tar.gz
         # Container jobs run steps with `sh` (dash) by default, NOT bash:
         # dash has no `[[ =~ ]]`, so the version test below would always

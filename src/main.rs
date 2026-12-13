@@ -7,9 +7,11 @@
 // `mod` declares a module and attaches a file to the crate's module tree
 // (files in src/ are NOT compiled just by existing): this is what makes
 // src/settings.rs part of the build
+mod playlist;
 mod settings;
 
-mod playlist;
+// reads title/artist/album/year from the audio tags
+mod metadata;
 
 // headless UI test for the Theme menu (compiled only by `cargo test`)
 #[cfg(test)]
@@ -77,12 +79,22 @@ fn playlist_add_targets(
         ui.label(tr(strings, "No playlists yet"));
     } else {
         for name in names {
-            // as_str: borrow the name for the label, the String stays
-            // alive for the add_track call below
-            if ui.button(name.as_str()).clicked() {
-                // log-only: a failed add must not crash the app
-                if let Err(e) = playlist::add_track(&name, track) {
-                    eprintln!("playlist: cannot add to {name:?}: {e}");
+            // ask BEFORE drawing: an entry for a track already in the
+            // playlist is drawn DISABLED, so the click is impossible
+            // instead of silently doing nothing after it
+            let already = playlist::contains(&name, track);
+            let label = if already {
+                format!("{name} ({})", tr(strings, "Already in playlist"))
+            } else {
+                name.clone()
+            };
+            if ui.add_enabled(!already, egui::Button::new(label)).clicked() {
+                // Ok(false) = the file changed between contains() and
+                // here (rare): nothing to add, nothing to report
+                match playlist::add_track(&name, track) {
+                    Ok(_) => {}
+                    // log-only: a failed add must not crash the app
+                    Err(e) => eprintln!("playlist: cannot add to {name:?}: {e}"),
                 }
                 ui.close();
             }
@@ -222,21 +234,36 @@ enum PlaylistDialog {
     SaveQueue,
 }
 
+// Which page the CentralPanel shows. The bar's View menu switches it.
+// Song = metadata + cover of the current track; Playlists = the
+// playlist manager (select a playlist, see and remove its tracks).
+// Transient on purpose: the app always starts on Song.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum MainTab {
+    Song,
+    Playlists,
+}
+
 struct WaveR {
     // ^ a struct is a collection of data, like a class in other languages
     _stream: OutputStream, // connection to the audio device, must stay alive or the sound stops
     sink: Sink,            // the song queue, it has the play and pause commands
     current_track: Option<String>, // "either there is a string, or there is nothing" (like null)
+    current_metadata: Option<metadata::TrackMetadata>, // tags of the current song, None = no tags
+    current_art: Option<egui::TextureHandle>, // cover decoded for the GPU, None = none decoded
+    art_checked: bool,     // decode already attempted for this song
     total: Option<Duration>, // total duration of the song, None if unknown
     drag_pos: Option<f32>, // position chosen while dragging the bar (None = not dragging)
     queue: Vec<PathBuf>,   // position to where the song is saved
     current_path: Option<PathBuf>, // None when nothing has been played yet
     history: Vec<PathBuf>, // the last element is the most recent song
     show_about: bool,
+    show_settings: bool, // the Settings window is open (transient, NOT persisted)
+    main_tab: MainTab,   // which CentralPanel page is shown (transient)
+    selected_playlist: Option<String>, // playlist opened in the Playlists tab (transient)
     playlist_dialog: Option<PlaylistDialog>, // open naming dialog, None = closed (transient, NOT persisted)
     show_queue: bool,
     show_history: bool,
-    show_playlists: bool,
     playlist_name: String, // buffer of the naming-window TextEdit (transient, NOT persisted)
     playlist_error: Option<&'static str>, // last naming-window error, shown in red (NOT persisted)
     pending_queue: Vec<PathBuf>, // queue snapshot taken when the save dialog opens (NOT persisted)
@@ -270,19 +297,24 @@ impl WaveR {
             _stream: stream,
             sink,
             current_track: None,
+            current_metadata: None,
+            current_art: None,
+            art_checked: false,
             total: None,
             drag_pos: None,
             queue: Vec::new(),
             current_path: None,
             history: Vec::new(),
             show_about: false,
+            show_settings: false,
+            main_tab: MainTab::Song,
+            selected_playlist: None,
             playlist_dialog: None,
             // the toggles come from the settings file: initializing them
             // to fixed defaults would make the first frame compare
             // "defaults" against the loaded file and overwrite it
             show_queue: settings.show_queue,
             show_history: settings.show_history,
-            show_playlists: settings.show_playlists,
             playlist_name: String::new(),
             playlist_error: None,
             pending_queue: Vec::new(),
@@ -325,6 +357,30 @@ impl WaveR {
 
         // save the file name to show it in the UI
         self.current_track = path.file_name().map(|n| n.to_string_lossy().to_string());
+        // read the tags ONCE, here: the CentralPanel draws them every
+        // frame and must never touch the disk. None = no tags, the UI
+        // then falls back to the file name above
+        self.current_metadata = metadata::read(path);
+        // a new song needs a NEW cover: drop the old texture and let
+        // the first CentralPanel frame decode the new one
+        self.current_art = None;
+        self.art_checked = false;
+    }
+
+    /// Load `name` as the queue and start its first track: the
+    /// explicit "Play" action of the Playlists tab (selecting a
+    /// playlist only SHOWS its tracks). An empty playlist is a no-op:
+    /// it must not wipe the queue that is currently playing.
+    fn play_playlist(&mut self, name: &str) {
+        if let Some(tracks) = playlist::load(name) {
+            if !tracks.is_empty() {
+                self.queue = tracks;
+                // remove() gives back the removed element; play_file
+                // stops the old song and pushes it into the history
+                let first = self.queue.remove(0);
+                self.play_file(&first);
+            }
+        }
     }
 
     fn open_file(&mut self) {
@@ -435,6 +491,169 @@ impl WaveR {
         }
     }
 
+    /// Content of the View > Playlists tab: manager actions on top,
+    /// the saved playlists on the left, the tracks of the selected one
+    /// on the right. Clicking a playlist only SELECTS it; "Play" loads
+    /// it into the queue (the old sidebar click), "x" removes one
+    /// track from the M3U8 file.
+    fn playlists_tab(&mut self, ui: &mut egui::Ui, strings: &HashMap<&'static str, &'static str>) {
+        ui.heading(tr(strings, "Playlists"));
+
+        // --- manager actions: moved here from the old bar menu --------
+        ui.horizontal(|ui| {
+            if ui.button(tr(strings, "New playlist...")).clicked() {
+                // only OPEN the dialog: nothing is written until Create
+                self.playlist_dialog = Some(PlaylistDialog::Create);
+                self.playlist_name.clear();
+                self.playlist_error = None;
+            }
+            if ui
+                .button(tr(strings, "Save queue as playlist..."))
+                .clicked()
+            {
+                // SNAPSHOT the queue NOW: it drains while songs play
+                self.pending_queue = self.queue.clone();
+                self.playlist_dialog = Some(PlaylistDialog::SaveQueue);
+                self.playlist_name.clear();
+                self.playlist_error = if self.pending_queue.is_empty() {
+                    Some("The queue is empty")
+                } else {
+                    None
+                };
+            }
+            // the current song can also be added from here: the bar
+            // menu that hosted this submenu no longer exists
+            if let Some(current) = self.current_path.clone() {
+                ui.menu_button(tr(strings, "Add current song to playlist"), |ui| {
+                    playlist_add_targets(ui, strings, &current);
+                });
+            }
+        });
+        ui.separator();
+
+        // Actions are RECORDED while drawing and applied at the END:
+        // egui rebuilds the whole UI every frame, so a file write must
+        // happen once per click, not once per widget drawn after it.
+        let mut to_play: Option<String> = None;
+        let mut to_delete: Option<String> = None;
+        let mut to_remove: Option<usize> = None;
+        let names = playlist::list();
+
+        ui.horizontal_top(|ui| {
+            // left: the saved playlists, in their own scrolling column
+            ui.allocate_ui_with_layout(
+                egui::vec2(200.0, ui.available_height()),
+                egui::Layout::top_down(egui::Align::LEFT),
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("playlists_tab_scroll")
+                        .show(ui, |ui| {
+                            for name in &names {
+                                // the (N) count makes an EMPTY playlist
+                                // visible at a glance: selecting it
+                                // would show no tracks at all
+                                let count = playlist::load(name).map_or(0, |t| t.len());
+                                let selected =
+                                    self.selected_playlist.as_deref() == Some(name.as_str());
+                                if ui
+                                    .selectable_label(selected, format!("{name} ({count})"))
+                                    .clicked()
+                                {
+                                    self.selected_playlist = Some(name.clone());
+                                }
+                            }
+                        });
+                },
+            );
+            ui.separator();
+            // right: the tracks of the selected playlist
+            ui.vertical(|ui| {
+                // clone: the match must not hold a borrow of self while
+                // the buttons below record their actions
+                let selected = self.selected_playlist.clone();
+                let Some(name) = selected else {
+                    ui.label(tr(strings, "Select a playlist"));
+                    return;
+                };
+                ui.heading(&name);
+                ui.horizontal(|ui| {
+                    if ui.button(tr(strings, "Play")).clicked() {
+                        to_play = Some(name.clone());
+                    }
+                    if ui.button(tr(strings, "Delete")).clicked() {
+                        to_delete = Some(name.clone());
+                    }
+                });
+                ui.separator();
+                // one small file read per frame: the list is always
+                // fresh after a removal, with no cache to invalidate
+                match playlist::load(&name) {
+                    None => {
+                        ui.colored_label(egui::Color32::RED, tr(strings, "Playlist not found"));
+                    }
+                    Some(tracks) if tracks.is_empty() => {
+                        ui.label(tr(strings, "This playlist is empty"));
+                    }
+                    Some(tracks) => {
+                        egui::ScrollArea::vertical()
+                            .id_salt("playlist_tracks_scroll")
+                            .show(ui, |ui| {
+                                for (i, path) in tracks.iter().enumerate() {
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .button("x")
+                                            .on_hover_text(tr(strings, "Remove"))
+                                            .clicked()
+                                        {
+                                            to_remove = Some(i);
+                                        }
+                                        // file name only: the full path
+                                        // would not fit in the column
+                                        let label = path
+                                            .file_name()
+                                            .map(|n| n.to_string_lossy().into_owned())
+                                            .unwrap_or_else(|| path.display().to_string());
+                                        // hover shows WHERE the track really
+                                        // is: two albums can share a name
+                                        ui.add(egui::Label::new(label).truncate())
+                                            .on_hover_text(path.display().to_string());
+                                    });
+                                    ui.separator();
+                                }
+                            });
+                    }
+                }
+            });
+        });
+
+        // --- apply the recorded actions, ONCE ---
+        if let Some(name) = to_play {
+            self.play_playlist(&name);
+        }
+        if let Some(name) = to_delete {
+            // log only: a failed delete must not crash the app
+            if let Err(e) = playlist::delete(&name) {
+                eprintln!("playlist: cannot delete {name:?}: {e}");
+            }
+            if self.selected_playlist.as_deref() == Some(name.as_str()) {
+                self.selected_playlist = None;
+            }
+        }
+        if let Some(index) = to_remove {
+            if let Some(name) = self.selected_playlist.clone() {
+                match playlist::remove_track(&name, index) {
+                    // the next frame reloads the file: the row is gone
+                    Ok(true) => {}
+                    // stale index: the file changed in another window
+                    Ok(false) => {}
+                    Err(e) => {
+                        eprintln!("playlist: cannot remove track {index} from {name:?}: {e}");
+                    }
+                }
+            }
+        }
+    }
+
     /// The current settings, derived from the app state: this is what
     /// gets compared against `last_saved` and written to disk. Keeping
     /// the conversion in ONE place means a new field is wired here and
@@ -448,7 +667,6 @@ impl WaveR {
             show_loop_button: self.show_loop_button,
             show_queue: self.show_queue,
             show_history: self.show_history,
-            show_playlists: self.show_playlists,
             theme: self.theme,
             custom_bg: self.custom_bg,
         }
@@ -551,86 +769,24 @@ impl eframe::App for WaveR {
                         ui.close();
                     }
                 });
-                // the playlist menu: create-first flow - create an
-                // empty playlist here, then add songs from the queue /
-                // history rows (right-click) or from this very menu
-                ui.menu_button(tr(&strings, "Playlist"), |ui| {
-                    if ui.button(tr(&strings, "New playlist...")).clicked() {
-                        // only OPEN the dialog: nothing is written until
-                        // the single Create button (or Enter) is pressed
-                        self.playlist_dialog = Some(PlaylistDialog::Create);
-                        self.playlist_name.clear(); // start from a clean name
-                        self.playlist_error = None;
-                        ui.close();
-                    }
-                    if ui.button(tr(&strings, "Save queue as playlist...")).clicked() {
-                        // SNAPSHOT the queue NOW: it drains as songs play
-                        // (play_file removes the started track, the
-                        // auto-advance consumes the rest), so reading it
-                        // later could save fewer tracks than the user saw
-                        self.pending_queue = self.queue.clone();
-                        self.playlist_dialog = Some(PlaylistDialog::SaveQueue);
-                        self.playlist_name.clear(); // start from a clean name
-                        // visible right away if there is nothing to save:
-                        // typing clears it, the count below stays 0
-                        self.playlist_error = if self.pending_queue.is_empty() {
-                            Some("The queue is empty")
-                        } else {
-                            None
-                        };
-                        ui.close();
-                    }
-                    // meaningful only while a song is loaded: the
-                    // submenu lists the existing playlists by name.
-                    // clone BEFORE the closure: an owned path makes the
-                    // nested borrow trivial
-                    if let Some(current) = self.current_path.clone() {
-                        ui.menu_button(tr(&strings, "Add current song to playlist"), |ui| {
-                            playlist_add_targets(ui, &strings, &current);
-                        });
-                    }
-                });
+                // The CentralPanel shows ONE page at a time and this menu
+                // picks it. The old Playlist dropdown is gone: creating,
+                // saving the queue and adding songs all live in the
+                // Playlists page now, next to the tracks they manage.
                 ui.menu_button(tr(&strings, "View"), |ui| {
-                    ui.checkbox(
-                        &mut self.show_shuffle_button,
-                        tr(&strings, "Shuffle button"),
+                    ui.radio_value(&mut self.main_tab, MainTab::Song, tr(&strings, "Song"));
+                    ui.radio_value(
+                        &mut self.main_tab,
+                        MainTab::Playlists,
+                        tr(&strings, "Playlists"),
                     );
-                    ui.checkbox(&mut self.show_loop_button, tr(&strings, "Loop button"));
-                    ui.menu_button(tr(&strings, "Panels"), |ui| {
-                        ui.checkbox(&mut self.show_playlists, tr(&strings, "Playlists"));
-                        ui.checkbox(&mut self.show_queue, tr(&strings, "Queue"));
-                        ui.checkbox(&mut self.show_history, tr(&strings, "History"));
-                    });
                 });
-                // The Theme menu must NOT close on a click inside it:
-                // egui's default close behavior is CloseOnClick (ANY click,
-                // inside or outside, closes the popup), so selecting Custom
-                // used to close the menu and the picker was never reachable.
-                // CloseOnClickOutside = close only when clicking outside.
-                // The content lives in theme_menu_content() so the headless
-                // UI test can exercise the exact same widgets.
-                egui::menu::MenuButton::new(tr(&strings, "Theme"))
-                    .config(
-                        egui::menu::MenuConfig::new()
-                            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
-                    )
-                    .ui(ui, |ui| {
-                        theme_menu_content(ui, &mut self.theme, &mut self.custom_bg, &strings)
-                    });
-                ui.menu_button(tr(&strings, "Language"), |ui| {
-                    if ui
-                        .radio_value(&mut self.language, Language::English, "English")
-                        .changed()
-                    {
-                        self.strings = Rc::new(strings_for(self.language));
-                    }
-                    if ui
-                        .radio_value(&mut self.language, Language::Italian, "Italiano")
-                        .changed()
-                    {
-                        self.strings = Rc::new(strings_for(self.language));
-                    }
-                });
+                // ONE place for every preference: a real window, not a
+                // dropdown from the bar. The window is built below,
+                // together with the other dialogs (About, playlists).
+                if ui.button(tr(&strings, "Settings")).clicked() {
+                    self.show_settings = true;
+                }
                 ui.menu_button(tr(&strings, "Help"), |ui| {
                     if ui.button(tr(&strings, "About")).clicked() {
                         self.show_about = true;
@@ -655,6 +811,51 @@ impl eframe::App for WaveR {
                     let _ = webbrowser::open("https://github.com/FRANORDE/WaveR");
                 }
             });
+
+        // --- Settings window (2.3.0) ------------------------------------
+        // ONE window with sections replaces the old View/Theme/Language
+        // dropdowns in the bar (vault: "not a bar menu, just a menu").
+        // `open` is local for the same borrow reason as in the playlist
+        // dialog: `.open(&mut ...)` holds a borrow for the whole builder
+        // chain, the closure needs the other fields.
+        if self.show_settings {
+            let mut open = true;
+            egui::Window::new(tr(&strings, "Settings"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .show(ui.ctx(), |ui| {
+                    ui.heading(tr(&strings, "Appearance"));
+                    theme_settings_content(ui, &mut self.theme, &mut self.custom_bg, &strings);
+
+                    ui.separator();
+                    ui.heading(tr(&strings, "Language"));
+                    if ui
+                        .radio_value(&mut self.language, Language::English, "English")
+                        .changed()
+                    {
+                        self.strings = Rc::new(strings_for(self.language));
+                    }
+                    if ui
+                        .radio_value(&mut self.language, Language::Italian, "Italiano")
+                        .changed()
+                    {
+                        self.strings = Rc::new(strings_for(self.language));
+                    }
+
+                    ui.separator();
+                    ui.heading(tr(&strings, "Interface"));
+                    ui.checkbox(
+                        &mut self.show_shuffle_button,
+                        tr(&strings, "Shuffle button"),
+                    );
+                    ui.checkbox(&mut self.show_loop_button, tr(&strings, "Loop button"));
+                    ui.label(tr(&strings, "Panels"));
+                    ui.checkbox(&mut self.show_queue, tr(&strings, "Queue"));
+                    ui.checkbox(&mut self.show_history, tr(&strings, "History"));
+                });
+            self.show_settings = open; // false when the X was clicked
+        }
 
         // --- naming dialog (same pattern as About) -----------------------
         // ONE dialog, ONE action: the menu item that opened it decides
@@ -736,100 +937,6 @@ impl eframe::App for WaveR {
                 self.playlist_dialog = None;
                 self.pending_queue.clear(); // free the snapshot
             }
-        }
-
-        // --- playlists sidebar (left) -----------------------------------
-        // Panels stack in DECLARATION order: declared BEFORE the right
-        // panel, this one hugs the left edge of the window.
-        if self.show_playlists {
-            egui::Panel::left("playlists")
-                .resizable(true) // the user can drag its edge
-                .default_size(150.0)
-                .show(ui, |ui| {
-                    ui.heading(tr(&strings, "Playlists"));
-
-                    // A - the data and the two action slots. egui is
-                    // immediate mode: every frame the whole list is
-                    // rebuilt, so like the history list we RECORD what
-                    // the user clicked into Option slots and apply the
-                    // actions only AFTER the list is drawn.
-                    let names = playlist::list();
-                    let mut to_load: Option<String> = None; // row clicked
-                    let mut to_delete: Option<String> = None; // "x" pressed
-
-                    // B - one row per playlist: the "x" button (delete)
-                    // then a clickable label (load), inside a vertical
-                    // ScrollArea - same shape as the history list.
-                    egui::ScrollArea::vertical()
-                        .id_salt("playlists_scroll")
-                        .show(ui, |ui| {
-                            for name in &names {
-                                ui.horizontal(|ui| {
-                                    if ui.button("x").clicked() {
-                                        to_delete = Some(name.clone());
-                                    }
-                                    // the (N) count makes an EMPTY
-                                    // playlist visible at a glance: a
-                                    // click on it loads nothing, so the
-                                    // user must SEE why. (One file read
-                                    // per row per frame - fine for small
-                                    // folders, cache if it ever matters)
-                                    let count = playlist::load(name)
-                                        .map(|t| t.len())
-                                        .unwrap_or(0);
-                                    let r = ui.add(
-                                        egui::Label::new(format!("{name} ({count})"))
-                                            .sense(egui::Sense::click()),
-                                    );
-                                    if r.clicked() {
-                                        to_load = Some(name.clone());
-                                    }
-                                });
-                                ui.separator(); // thin line between rows
-                            }
-                        });
-
-                    // C - apply AFTER the scroll area, not inside it.
-                    // A loaded playlist IS a named queue: replace the
-                    // queue with its tracks, then START PLAYING the
-                    // first one. Why play here instead of relying on
-                    // the auto-advance at the top of ui()? That fires
-                    // only when the sink is EMPTY, so with a loaded or
-                    // paused song the new queue would just sit there -
-                    // exactly why a playlist click used to look like
-                    // it did nothing.
-                    if let Some(name) = to_load {
-                        // None = the file vanished between the list and
-                        // the click: the playlist just doesn't load
-                        if let Some(tracks) = playlist::load(&name) {
-                            // an EMPTY playlist must not wipe the
-                            // current queue: it has nothing to give,
-                            // so the click is a no-op (emptying the
-                            // queue on purpose is Queue > Remove all).
-                            // This is the other half of the "queue
-                            // emptied, nothing plays" report.
-                            if !tracks.is_empty() {
-                                self.queue = tracks;
-                                // remove() gives back the removed
-                                // element (same pattern as the
-                                // queue-row click); play_file stops
-                                // the old song and stores it in the
-                                // history
-                                let first = self.queue.remove(0);
-                                self.play_file(&first);
-                            }
-                        }
-                    }
-                    if let Some(name) = to_delete {
-                        // log only: a failed delete must not crash the app
-                        if let Err(e) = playlist::delete(&name) {
-                            eprintln!("playlist: cannot delete {name:?}: {e}");
-                        }
-                    }
-                    // D (the old save bar) moved to the top-bar
-                    // "Playlist" menu: save-the-queue now lives with
-                    // create-new in the naming window.
-                });
         }
 
         if self.show_queue || self.show_history {
@@ -1033,6 +1140,62 @@ impl eframe::App for WaveR {
             // egui only redraws when something happens, so we ask for a redraw every 200 ms
             // this keeps the progress bar moving by itself
             ui.ctx().request_repaint_after(Duration::from_millis(200));
+
+            // ONE page at a time, chosen by the bar's View menu
+            match self.main_tab {
+                MainTab::Song => {
+                    // --- now playing: the tags of the current song -----------
+                    // current_metadata is refreshed in play_file (once per song),
+                    // so this block only DRAWS: no disk access per frame.
+                    // Fallback chain: tag title -> file name -> "Nothing playing".
+                    let title = self
+                        .current_metadata
+                        .as_ref()
+                        .and_then(|m| m.title.clone())
+                        .or_else(|| self.current_track.clone());
+
+                    // the cover is decoded ONCE per song: play_file has no egui
+                    // Context, so the first frame here builds the texture; the
+                    // flag stops retrying a broken image every frame
+                    if !self.art_checked {
+                        self.art_checked = true;
+                        self.current_art = self
+                            .current_metadata
+                            .as_ref()
+                            .and_then(|m| m.artwork.as_deref())
+                            .and_then(|bytes| artwork_texture(ui.ctx(), bytes));
+                    }
+
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(24.0);
+                        match &title {
+                            Some(t) => ui.heading(t),
+                            None => ui.heading(tr(&strings, "Nothing playing")),
+                        };
+                        if let Some(meta) = &self.current_metadata {
+                            if let Some(artist) = &meta.artist {
+                                ui.label(artist);
+                            }
+                            if let Some(album) = &meta.album {
+                                ui.label(album);
+                            }
+                            if let Some(year) = meta.year {
+                                ui.label(year.to_string());
+                            }
+                        }
+                        // the cover goes BELOW the text (user request 2026-11-18)
+                        if let Some(tex) = &self.current_art {
+                            ui.add_space(12.0);
+                            ui.add(egui::Image::new(tex).max_height(256.0).max_width(256.0));
+                        }
+                    });
+                }
+                MainTab::Playlists => {
+                    // the manager page (list left, tracks right): ALL the
+                    // playlist actions live there, the bar only picks tabs
+                    self.playlists_tab(ui, &strings);
+                }
+            }
         });
 
         // ONE save point for the whole frame: compare the current
@@ -1047,16 +1210,33 @@ impl eframe::App for WaveR {
     }
 }
 
-// --- theme menu content (shared with the headless UI test) ---
+// --- album art: tag bytes -> egui texture ---
 
-/// Rects and flags of the Theme menu rows, captured so the headless
-/// UI test (src/ui.rs) can verify what the user actually sees.
+/// Decode the embedded cover into an egui texture. `image` supports
+/// only JPEG/PNG here: the formats real covers use, and the only two
+/// features enabled in Cargo.toml to keep the binary small. Huge
+/// covers are shrunk to 512px before the upload: the UI shows them at
+/// most 160px wide/high.
+fn artwork_texture(ctx: &egui::Context, bytes: &[u8]) -> Option<egui::TextureHandle> {
+    let img = image::load_from_memory(bytes).ok()?;
+    // thumbnail keeps the aspect ratio inside the 512x512 box
+    let thumb = img.thumbnail(512, 512);
+    let rgba = thumb.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    let color_image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+    Some(ctx.load_texture("album_art", color_image, egui::TextureOptions::LINEAR))
+}
+
+// --- theme content (shared with the headless UI test) ---
+
+/// Rects and flags of the theme rows, captured so the headless UI test
+/// (src/ui.rs) can verify what the user actually sees in Settings.
 /// The app discards the returned value; the fields are read only by
 /// the test, which is why dead_code is silenced here.
 // (the allow covers the struct fields AND the EMPTY const below: both
 // are read only by the headless UI test, not by the app itself)
 #[allow(dead_code)]
-struct ThemeMenuLayout {
+struct ThemeSettingsLayout {
     /// the Custom radio row (present in every theme)
     custom_radio: egui::Rect,
     /// true when the inline color picker was drawn (Custom theme)
@@ -1064,7 +1244,7 @@ struct ThemeMenuLayout {
 }
 
 #[allow(dead_code)] // EMPTY is used by the test only
-impl ThemeMenuLayout {
+impl ThemeSettingsLayout {
     /// "nothing captured yet": neutral values meaning "not laid out"
     const EMPTY: Self = Self {
         custom_radio: egui::Rect::NOTHING,
@@ -1072,16 +1252,15 @@ impl ThemeMenuLayout {
     };
 }
 
-/// Content of the Theme menu: the four radios and, for Custom, the
-/// inline background color picker. Split out of `update` so the
-/// headless UI test exercises THE SAME widget code as the app, not a
-/// copy.
-fn theme_menu_content(
+/// Appearance section of the Settings window: the four theme radios
+/// and, for Custom, the inline background color picker. Split out so
+/// the headless UI test exercises THE SAME widget code as the app.
+fn theme_settings_content(
     ui: &mut egui::Ui,
     theme: &mut Theme,
     custom_bg: &mut egui::Color32,
     strings: &HashMap<&'static str, &'static str>,
-) -> ThemeMenuLayout {
+) -> ThemeSettingsLayout {
     ui.radio_value(theme, Theme::System, tr(strings, "Follow system"));
     ui.radio_value(theme, Theme::Dark, tr(strings, "Dark"));
     ui.radio_value(theme, Theme::Light, tr(strings, "Light"));
@@ -1095,11 +1274,10 @@ fn theme_menu_content(
         ui.label(tr(strings, "Background"));
         // INLINE color picker, NOT the swatch+popup version. egui keeps
         // ONE active popup per viewport (Memory.popups is a single
-        // slot): opening the picker popup evicts the menu popup, and
-        // since the picker is built INSIDE the menu closure, both die
-        // within a frame (reproduced headless in src/ui.rs). The
-        // inline version has no second popup: the menu stays open and
-        // the app preview updates live while dragging.
+        // slot): the old popup picker evicted the Theme menu popup and
+        // both died within a frame (reproduced headless in src/ui.rs).
+        // The inline version has no second popup: the Settings window
+        // stays open and the app preview updates live while dragging.
         ui.spacing_mut().slider_width = 200.0; // room for the preview bar
         egui::color_picker::color_picker_color32(
             ui,
@@ -1109,7 +1287,7 @@ fn theme_menu_content(
         picker_shown = true;
     }
 
-    ThemeMenuLayout {
+    ThemeSettingsLayout {
         custom_radio,
         picker_shown,
     }
@@ -1445,4 +1623,23 @@ fn collect_songs(folder: &Path) -> Vec<PathBuf> {
 
     songs.sort(); // read_dir gives no order, so we sort the songs
     songs // no ';' here: this is the value the function returns
+}
+
+#[cfg(test)]
+mod artwork_tests {
+    use super::artwork_texture;
+
+    #[test]
+    fn decodes_png_and_rejects_garbage() {
+        // build a real 2x2 PNG in memory, then decode it like a cover
+        let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([200, 10, 10, 255]));
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+
+        let ctx = egui::Context::default();
+        assert!(artwork_texture(&ctx, &png).is_some());
+        assert!(artwork_texture(&ctx, b"definitely not an image").is_none());
+    }
 }

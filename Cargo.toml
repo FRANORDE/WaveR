@@ -1,6 +1,6 @@
 [package]
 name = "WaveR"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2024"
 license = "MIT"
 description = "A simple, cozy local music player" # reword as you like
@@ -10,6 +10,8 @@ authors = ["FRANORDE"]
 configparser = "3.3.0"
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 egui = "0.37.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+lofty = "0.25.5"
 rodio = { version = "0.21", default-features = false, features = ["playback", "symphonia-mp3", "symphonia-flac", "symphonia-wav", "symphonia-vorbis"] }
 webbrowser = "1.2.6"
 
@@ -39,7 +41,30 @@ category = "Music"                      # valid AppCategory; "AudioVideo" is NOT
 license-file = "LICENSE"
 
 [package.metadata.packager.deb]
+# Package id shared by every package manager (Scoop, deb, pacman) and by
+# the 3.0.0 "waver -> wavingmate" migration. The product name stays WaveR.
+# The deb table uses camelCase internally, but the kebab-case alias works.
+package-name = "waver"
 depends = ["libasound2", "libgtk-3-0"]
+
+# Licenses travel with every binary, so the packages must contain them.
+# Debian convention: /usr/share/doc/<package>/copyright and extra notices.
+[package.metadata.packager.deb.files]
+"LICENSE" = "usr/share/doc/waver/copyright"
+"licenses/THIRD-PARTY-NOTICES.txt" = "usr/share/doc/waver/THIRD-PARTY-NOTICES.txt"
+
+# The AppImage bundles the GTK/GLib stack (LGPL): ship its license text and
+# the source-package pointers next to WaveR's own licenses.
+[package.metadata.packager.appimage.files]
+"LICENSE" = "usr/share/licenses/waver/LICENSE"
+"licenses/THIRD-PARTY-NOTICES.txt" = "usr/share/licenses/waver/THIRD-PARTY-NOTICES.txt"
+"licenses/LGPL-2.1.txt" = "usr/share/licenses/waver/LGPL-2.1.txt"
+"licenses/APPIMAGE-BUNDLED-LIBS.txt" = "usr/share/licenses/waver/APPIMAGE-BUNDLED-LIBS.txt"
 
 [package.metadata.packager.pacman]
 depends = ["alsa-lib", "gtk3"]          # Arch package names for the same libs
+
+# Arch convention: package licenses live in /usr/share/licenses/<package>/.
+[package.metadata.packager.pacman.files]
+"LICENSE" = "usr/share/licenses/waver/LICENSE"
+"licenses/THIRD-PARTY-NOTICES.txt" = "usr/share/licenses/waver/THIRD-PARTY-NOTICES.txt"

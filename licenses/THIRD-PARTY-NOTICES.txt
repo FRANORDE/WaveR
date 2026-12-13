@@ -1935,6 +1935,8 @@ Apache License 2.0 (Apache-2.0)
 Used by:
   - cpal 0.16.0 (https://github.com/rustaudio/cpal)
   - self_cell 1.3.0 (https://github.com/Voultapher/self_cell)
+  - zune-core 0.5.3 (https://github.com/etemesi254/zune-image)
+  - zune-jpeg 0.5.15 (https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg)
 
                                  Apache License
                            Version 2.0, January 2004
@@ -5063,8 +5065,12 @@ Used by:
   - libc 0.2.191 (https://github.com/rust-lang/libc)
   - linebender_resource_handle 0.1.1 (https://github.com/linebender/raw_resource_handle)
   - litrs 1.0.1 (https://github.com/LukasKalbertodt/litrs)
+  - lofty 0.25.5 (https://github.com/Serial-ATA/lofty-rs)
+  - lofty_attr 0.13.0 (https://github.com/Serial-ATA/lofty-rs)
   - miniz_oxide 0.8.9 (https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
   - miniz_oxide 0.9.1 (https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
+  - ogg_pager 0.8.0 (https://github.com/Serial-ATA/lofty-rs)
+  - paste 1.0.15 (https://github.com/dtolnay/paste)
   - pin-project-lite 0.2.17 (https://github.com/taiki-e/pin-project-lite)
   - proc-macro2 1.0.107 (https://github.com/dtolnay/proc-macro2)
   - profiling 1.0.18 (https://github.com/aclysma/profiling)
@@ -5825,7 +5831,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-  - WaveR 2.2.0
+  - WaveR 2.3.0
 
 MIT License
 
@@ -5976,6 +5982,7 @@ MIT License (MIT)
 
 Used by:
   - byteorder-lite 0.1.0 (https://github.com/image-rs/byteorder-lite)
+  - byteorder 1.5.0 (https://github.com/BurntSushi/byteorder)
   - memchr 2.8.3 (https://github.com/BurntSushi/memchr)
 
 The MIT License (MIT)
@@ -5999,6 +6006,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License (MIT)
+
+Used by:
+  - data-encoding 2.11.1 (https://github.com/ia0/data-encoding)
+
+The MIT License (MIT)
+
+Copyright (c) 2015-2020 Julien Cretin
+Copyright (c) 2017-2020 Google Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 
 --------------------------------------------------------------------------------
@@ -6873,4 +6910,72 @@ the following restrictions:
     misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+
+
+--------------------------------------------------------------------------------
+Bundled fonts
+--------------------------------------------------------------------------------
+
+WaveR embeds the following fonts through epaint_default_fonts (egui).
+The full license texts are included in the sections above.
+
+  - Ubuntu Light
+    Copyright 2010-2011 Canonical Ltd.
+    Ubuntu Font Licence 1.0 (see above)
+
+  - Hack
+    Copyright 2018 Source Foundry Authors, MIT License (see above).
+    Includes work from the DejaVu project (public domain) and is based on
+    Bitstream Vera Sans Mono, Copyright 2003 Bitstream Inc., under the
+    Bitstream Vera License reproduced below.
+
+  - egui-icons
+    Copyright (c) 2014 John Slegers, MIT License (see above).
+
+--------------------------------------------------------------------------------
+Bitstream Vera License
+--------------------------------------------------------------------------------
+
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is
+a trademark of Bitstream, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the fonts accompanying this license ("Fonts") and associated
+documentation files (the "Font Software"), to reproduce and distribute the
+Font Software, including without limitation the rights to use, copy, merge,
+publish, distribute, and/or sell copies of the Font Software, and to permit
+persons to whom the Font Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright and trademark notices and this permission notice shall
+be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular
+the designs of glyphs or characters in the Fonts may be modified and
+additional glyphs or characters may be added to the Fonts, only if the fonts
+are renamed to names not containing either the words "Bitstream" or the word
+"Vera".
+
+This License becomes null and void to the extent applicable to Fonts or Font
+Software that has been modified and is distributed under the "Bitstream
+Vera" names.
+
+The Font Software may be sold as part of a larger software package but no
+copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT,
+TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME
+FOUNDATION BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING
+ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE
+FONT SOFTWARE.
+
+Except as contained in this notice, the names of Gnome, the Gnome
+Foundation, and Bitstream Inc., shall not be used in advertising or otherwise
+to promote the sale, use or other dealings in this Font Software without
+prior written authorization from the Gnome Foundation or Bitstream Inc.,
+respectively. For further information, contact: fonts at gnome dot org.
 

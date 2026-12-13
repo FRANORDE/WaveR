@@ -17,6 +17,12 @@
 
 Riproduce file mp3, flac, wav e ogg
 
+### Pagina Brano
+
+La pagina **Brano** mostra il brano corrente: titolo, artista, album e anno dai tag del file, con la copertina davanti sotto il testo (fino a 256×256).
+I file senza tag usano il nome del file; quando non c'è nulla in riproduzione, la pagina lo indica.
+Il menu **Visualizza** passa da **Brano** a **Playlist**; WaveR parte sempre da **Brano**.
+
 ### Coda
 
 Quando selezioni una cartella, WaveR inserirà automaticamente tutti i brani nella coda.
@@ -25,27 +31,28 @@ Puoi rimuovere i brani dalla coda usando il pulsante `X` accanto ad essi.
 
 ### Playlist
 
-Salva la coda corrente come playlist dal menu **Playlist**, oppure crea una playlist vuota e riempila un brano alla volta con tasto destro → **Aggiungi alla playlist** su una riga della coda o della cronologia.
-Le playlist sono file `.m3u8` salvati in `~/.waver/playlists/`, mostrati nella barra laterale sinistra con il numero di brani: cliccane una per caricarla e riprodurla.
+Apri la pagina **Playlist** dal menu **Visualizza** per gestirle.
+L'elenco a sinistra mostra ogni playlist e il numero di brani; selezionandone una, i suoi brani compaiono a destra.
+**Riproduci** carica la coda e avvia la riproduzione, la `X` su una riga rimuove quel brano e **Elimina** elimina la playlist.
+Crea una playlist vuota con **Nuova playlist...**, salva la coda corrente con **Salva la coda come playlist...**, oppure aggiungi il brano corrente dalla pagina stessa o con tasto destro → **Aggiungi alla playlist** su una riga della coda o della cronologia.
+Un brano già presente viene rifiutato e la voce del menu lo indica.
+Le playlist sono file `.m3u8` salvati in `~/.waver/playlists/`.
 
 ### Volume
 
 Nell'angolo in basso a destra puoi trovare la barra del volume.
 Il cursore del volume modifica solo il volume di WaveR, non quello del sistema.
 
-### Lingua
+### Impostazioni
 
-L'interfaccia è disponibile in inglese e italiano.
-Puoi cambiarla in qualsiasi momento dal menu **Lingua** nella barra in alto.
-
-### Tema
-
-Per impostazione predefinita WaveR segue il tema di sistema e cambia automaticamente quando quello cambia.
-Dal menu **Tema** nella barra in alto puoi forzare **Scuro** o **Chiaro**, oppure scegliere **Personalizzato**: scegli un colore di sfondo e pulsanti, testo e cursori si adattano a esso, restando sempre leggibili.
+Apri **Impostazioni** dalla barra in alto per cambiare tutto in un unico posto:
+- **Aspetto**: segui il tema di sistema, oppure forza **Scuro**, **Chiaro** o **Personalizzato** (scegli un colore di sfondo; pulsanti, testo e cursori si adattano per restare leggibili).
+- **Lingua**: inglese o italiano.
+- **Interfaccia**: mostra o nascondi il bottone riproduzione casuale, il bottone loop, la coda e la cronologia.
 
 ### Impostazioni salvate
 
-Lingua, tema, riproduzione casuale, loop e visibilità dei pannelli vengono salvati in `~/.waver/config/settings.ini` e ripristinati al prossimo avvio.
+Lingua, tema, sfondo personalizzato, riproduzione casuale, ripetizione e visibilità dei pannelli vengono salvati in `~/.waver/config/settings.ini` e ripristinati al prossimo avvio.
 
 # Installazione
 
@@ -128,9 +135,14 @@ makepkg -fi
 
 ### Disinstallazione
 
-- `.deb`: `sudo apt remove wave-r`
-- Arch: `sudo pacman -R wave-r`
+- `.deb`: `sudo apt remove waver`
+- Arch: `sudo pacman -R waver`
 - AppImage e tar.gz: elimina semplicemente il file o la cartella
+
+> **Aggiornamento da 2.2.0 o precedenti:** l'id dei pacchetti Linux è cambiato
+> da `wave-r` a `waver`. Rimuovi una volta il vecchio pacchetto
+> (`sudo apt remove wave-r` o `sudo pacman -R wave-r`) prima di installare
+> questa versione.
 
 # Utilizzo
 

@@ -23,7 +23,6 @@ pub struct Settings {
     pub show_loop_button: bool,
     pub show_queue: bool,
     pub show_history: bool,
-    pub show_playlists: bool,
     pub theme: Theme,
     pub custom_bg: Color32,
 }
@@ -61,7 +60,6 @@ impl Settings {
             show_loop_button: read_bool(&ini, "show_loop_button", true),
             show_queue: read_bool(&ini, "show_queue", true),
             show_history: read_bool(&ini, "show_history", false),
-            show_playlists: read_bool(&ini, "show_playlists", true),
             theme: match ini.get("wave-r", "theme").as_deref() {
                 Some("dark") => Theme::Dark,
                 Some("light") => Theme::Light,
@@ -84,27 +82,50 @@ impl Settings {
     fn save_to(&self, path: &Path) {
         let mut ini = Ini::new();
         // set(): the value is Option<String>, None would DELETE the key
-        ini.set("wave-r", "language", Some(match self.language {
-            Language::English => "en".to_string(),
-            Language::Italian => "it".to_string(),
-        }));
+        ini.set(
+            "wave-r",
+            "language",
+            Some(match self.language {
+                Language::English => "en".to_string(),
+                Language::Italian => "it".to_string(),
+            }),
+        );
         ini.set("wave-r", "shuffle", Some(self.shuffle.to_string()));
-        ini.set("wave-r", "repeat", Some(match self.repeat {
-            RepeatMode::Off => "off".to_string(),
-            RepeatMode::One => "one".to_string(),
-            RepeatMode::All => "all".to_string(),
-        }));
-        ini.set("wave-r", "show_shuffle_button", Some(self.show_shuffle_button.to_string()));
-        ini.set("wave-r", "show_loop_button", Some(self.show_loop_button.to_string()));
+        ini.set(
+            "wave-r",
+            "repeat",
+            Some(match self.repeat {
+                RepeatMode::Off => "off".to_string(),
+                RepeatMode::One => "one".to_string(),
+                RepeatMode::All => "all".to_string(),
+            }),
+        );
+        ini.set(
+            "wave-r",
+            "show_shuffle_button",
+            Some(self.show_shuffle_button.to_string()),
+        );
+        ini.set(
+            "wave-r",
+            "show_loop_button",
+            Some(self.show_loop_button.to_string()),
+        );
         ini.set("wave-r", "show_queue", Some(self.show_queue.to_string()));
-        ini.set("wave-r", "show_history", Some(self.show_history.to_string()));
-        ini.set("wave-r", "show_playlists", Some(self.show_playlists.to_string()));
-        ini.set("wave-r", "theme", Some(match self.theme {
-            Theme::System => "system".to_string(),
-            Theme::Dark => "dark".to_string(),
-            Theme::Light => "light".to_string(),
-            Theme::Custom => "custom".to_string(),
-        }));
+        ini.set(
+            "wave-r",
+            "show_history",
+            Some(self.show_history.to_string()),
+        );
+        ini.set(
+            "wave-r",
+            "theme",
+            Some(match self.theme {
+                Theme::System => "system".to_string(),
+                Theme::Dark => "dark".to_string(),
+                Theme::Light => "light".to_string(),
+                Theme::Custom => "custom".to_string(),
+            }),
+        );
         // to_hex() writes the standard 8-digit form "#334455ff"; the
         // '#' is dropped because INI values are cut at '#' (see load)
         ini.set(
@@ -161,7 +182,6 @@ mod tests {
             show_loop_button: false,
             show_queue: false,
             show_history: true,
-            show_playlists: false,
             theme: Theme::Custom,
             custom_bg: Color32::from_rgb(0x33, 0x44, 0x55),
         };
@@ -191,7 +211,6 @@ mod tests {
                 show_loop_button: true,
                 show_queue: true,
                 show_history: false,
-                show_playlists: true,
                 theme: Theme::System,
                 custom_bg: DEFAULT_CUSTOM_BG,
             }

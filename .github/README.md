@@ -18,35 +18,42 @@
 
 Plays mp3, flac, wav and ogg files
 
+### Song page
+
+The **Song** page shows the current track: title, artist, album and year from the file tags, with the front cover below the text (up to 256×256).
+Files without tags fall back to their name; when nothing is playing, the page says so.
+The **View** menu switches between **Song** and **Playlists**; WaveR always starts on **Song**.
+
 ### Queue
 
 When selecting a folder, WaveR will automatically put all the songs in the queue.
-Alternively, you can use the `Add to queue` button and select the songs you want.
+Alternatively, you can use the `Add to queue` button and select the songs you want.
 You can remove songs from the queue using the `X` button next to them.
 
 ### Playlists
 
-Save the current queue as a playlist from the **Playlist** menu, or create an empty playlist and fill it one song at a time with right-click → **Add to playlist** on any queue or history row.
-Playlists are plain `.m3u8` files stored in `~/.waver/playlists/`, shown in the left sidebar with their track count: click one to load and play it.
+Open the **Playlists** page from the **View** menu to manage them.
+The list on the left shows every playlist and its track count; selecting one shows its tracks on the right.
+**Play** loads the queue and starts playing, the `X` on a row removes that track, and **Delete** removes the playlist.
+Create an empty playlist with **New playlist...**, save the current queue with **Save queue as playlist...**, or add the current song from the page itself or with right-click → **Add to playlist** on any queue or history row.
+A track already in the playlist is rejected, and the menu entry says so.
+Playlists are plain `.m3u8` files stored in `~/.waver/playlists/`.
 
 ### Volume
 
 In the bottom-right corner, you can find the volume bar.
 The volume slider only changes WaveR’s volume, not the system volume.
 
-### Language
+### Settings
 
-The interface is available in English and Italiano.
-You can switch it anytime from the **Language** menu in the top bar.
-
-### Theme
-
-By default WaveR follows your system theme and switches automatically when it changes.
-From the **Theme** menu in the top bar you can force **Dark** or **Light**, or choose **Custom**: pick a background color and buttons, text and sliders adapt to it for a readable, matching look.
+Open **Settings** from the top bar to change everything in one place:
+- **Appearance**: follow the system theme, or force **Dark**, **Light** or **Custom** (pick a background color; buttons, text and sliders adapt to it for a readable, matching look).
+- **Language**: English or Italiano.
+- **Interface**: show or hide the shuffle button, loop button, queue and history panels.
 
 ### Remembered settings
 
-Language, theme, shuffle, loop and panel visibility are saved in `~/.waver/config/settings.ini` and restored at the next launch.
+Language, theme, custom background, shuffle, repeat and panel visibility are saved in `~/.waver/config/settings.ini` and restored at the next launch.
 
 # Installation
 
@@ -128,9 +135,13 @@ makepkg -fi
 
 ### Uninstall
 
-- `.deb`: `sudo apt remove wave-r`
-- Arch: `sudo pacman -R wave-r`
+- `.deb`: `sudo apt remove waver`
+- Arch: `sudo pacman -R waver`
 - AppImage and tar.gz: just delete the file or folder
+
+> **Upgrading from 2.2.0 or earlier:** the Linux package id changed from
+> `wave-r` to `waver`. Remove the old package once (`sudo apt remove wave-r`
+> or `sudo pacman -R wave-r`) before installing this version.
 
 # Usage
 
