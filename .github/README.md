@@ -122,12 +122,12 @@ chmod +x WaveR_<version>_x86_64.AppImage
 
 ### Portable tar.gz
 
-Download `WaveR_<version>-linux-x86_64.tar.gz` from the [releases page](https://github.com/FRANORDE/WaveR/releases/latest), extract it and run the `WaveR` binary.
+Download `WaveR-<version>-linux-x86_64.tar.gz` from the [releases page](https://github.com/FRANORDE/WaveR/releases/latest), extract it and run the `WaveR` binary.
 It requires ALSA and GTK 3 installed on the system.
 
 ### Arch Linux
 
-Download `PKGBUILD` and the `WaveR_<version>_x86_64.tar.gz` source tarball from the [releases page](https://github.com/FRANORDE/WaveR/releases/latest) into the same folder, then build and install:
+Download `PKGBUILD` from the [releases page](https://github.com/FRANORDE/WaveR/releases/latest), then build and install. `makepkg` downloads the source tarball and verifies its SHA-512 checksum by itself:
 
 ```
 makepkg -fi

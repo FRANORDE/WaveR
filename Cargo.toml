@@ -46,6 +46,10 @@ license-file = "LICENSE"
 # The deb table uses camelCase internally, but the kebab-case alias works.
 package-name = "waver"
 depends = ["libasound2", "libgtk-3-0"]
+# cargo-packager's default template renders "Exec={{exec}} {{exec_arg}}",
+# leaving a trailing space when there are no file associations. The custom
+# template drops the space; deb, pacman and AppImage all use this table.
+desktop-template = "packaging/WaveR.desktop.hbs"
 
 # Licenses travel with every binary, so the packages must contain them.
 # Debian convention: /usr/share/doc/<package>/copyright and extra notices.

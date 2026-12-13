@@ -1,0 +1,25 @@
+# Maintainer: FRANORDE
+# Template used by .github/workflows/release.yml: the version and
+# checksum placeholders are filled from Cargo.toml and the source
+# tarball before the file is uploaded as a release asset.
+pkgname=waver
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="A simple, cozy local music player"
+arch=('x86_64')
+url="https://github.com/FRANORDE/WaveR"
+license=('MIT')
+depends=('alsa-lib' 'gtk3')
+# The binary is already stripped by the Rust release profile and has no
+# debug symbols: skip makepkg's own strip pass and the useless -debug package.
+options=('!strip' '!debug')
+# Full URL: makepkg downloads the right tarball by itself, so users never
+# have to pick between the two similarly named archives in the release.
+source=("https://github.com/FRANORDE/WaveR/releases/download/v${pkgver}/WaveR_${pkgver}_x86_64.tar.gz")
+sha512sums=('@SHA512SUM@')
+
+package() {
+    # The tarball contains only usr/: a blanket cp -r of $srcdir would
+    # also install the downloaded archive itself at /.
+    cp -r "${srcdir}/usr" "${pkgdir}"
+}

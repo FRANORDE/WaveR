@@ -84,12 +84,24 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           cargo packager --release --formats deb,appimage,pacman
-          # cargo-packager derives the pacman pkgname from product-name
-          # (WaveR -> wave-r), with no override in the config. Every package
-          # manager uses the id "waver" (same as Scoop), so patch the
-          # generated PKGBUILD before it is uploaded as a release asset.
-          sed -i 's/^pkgname=wave-r$/pkgname=waver/' dist/PKGBUILD
+      - name: Write PKGBUILD from the repository template
+        # cargo-packager's generated PKGBUILD has the wrong package name,
+        # no license/url metadata, meaningless boilerplate and a package()
+        # that installs the source tarball itself at /. Keep a real template
+        # in the repository instead of patching the generated file.
+        shell: bash
+        run: |
+          VER="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          TARBALL="dist/WaveR_${VER}_x86_64.tar.gz"
+          test -f "$TARBALL"
+          SUM="$(sha512sum "$TARBALL" | cut -d' ' -f1)"
+          sed -e "s/@PKGVER@/${VER}/" -e "s/@SHA512SUM@/${SUM}/" \
+            packaging/PKGBUILD.in > dist/PKGBUILD
           grep -q '^pkgname=waver$' dist/PKGBUILD
+          grep -q "^pkgver=${VER}$" dist/PKGBUILD
+          # The custom desktop template must not leave "Exec=WaveR " here.
+          tar -xOzf "$TARBALL" usr/share/applications/WaveR.desktop \
+            | grep -q '^Exec=WaveR$'
       - name: Package tar.gz
         # Container jobs run steps with `sh` (dash) by default, NOT bash:
         # dash has no `[[ =~ ]]`, so the version test below would always
